@@ -56,17 +56,26 @@ function makeFakeHttps({ statusCode = 200, location = null, hangTimeout = null, 
   };
 }
 
+// A throwaway destination in a private temp dir, removed after the test.
+// Never os.devNull: downloadTo unlinks dest on its error paths, and a test run
+// as root then deletes the system's /dev/null.
+function scratchDest(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'caveman-download-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return path.join(dir, 'download');
+}
+
 // ── Node-fallback branch tests ─────────────────────────────────────────────
 
-test('Node fallback: http:// redirect is rejected', async () => {
+test('Node fallback: http:// redirect is rejected', async (t) => {
   await assert.rejects(
-    () => downloadTo('https://raw.githubusercontent.com/ok', os.devNull,
+    () => downloadTo('https://raw.githubusercontent.com/ok', scratchDest(t),
       makeFakeHttps({ statusCode: 301, location: 'http://evil.example.com/x' })),
     /non-https/,
   );
 });
 
-test('Node fallback: redirect chain beyond limit is rejected', async () => {
+test('Node fallback: redirect chain beyond limit is rejected', async (t) => {
   let count = 0;
   const loopHttps = {
     get(_url, cb) {
@@ -85,24 +94,24 @@ test('Node fallback: redirect chain beyond limit is rejected', async () => {
     },
   };
   await assert.rejects(
-    () => downloadTo('https://raw.githubusercontent.com/ok', os.devNull, loopHttps),
+    () => downloadTo('https://raw.githubusercontent.com/ok', scratchDest(t), loopHttps),
     /too many redirects/,
   );
   assert.ok(count <= DOWNLOAD_MAX_REDIRECTS + 2, `excessive fetches: ${count}`);
 });
 
-test('Node fallback: oversized body is rejected', async () => {
+test('Node fallback: oversized body is rejected', async (t) => {
   const BIG = DOWNLOAD_MAX_BYTES + 1;
   await assert.rejects(
-    () => downloadTo('https://raw.githubusercontent.com/ok', os.devNull,
+    () => downloadTo('https://raw.githubusercontent.com/ok', scratchDest(t),
       makeFakeHttps({ statusCode: 200, bodyChunks: [Buffer.alloc(BIG).fill(65).toString('binary')] })),
     /exceeded/,
   );
 });
 
-test('Node fallback: timeout fires on a hanging connection', async () => {
+test('Node fallback: timeout fires on a hanging connection', async (t) => {
   await assert.rejects(
-    () => downloadTo('https://raw.githubusercontent.com/ok', os.devNull,
+    () => downloadTo('https://raw.githubusercontent.com/ok', scratchDest(t),
       makeFakeHttps({ statusCode: 200, hangTimeout: 10 })),
     /timed out/,
   );
