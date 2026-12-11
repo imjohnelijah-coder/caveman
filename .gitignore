@@ -44,3 +44,7 @@ docs/plans/
 # Python build output — never a source of truth.
 packages/sdk/python/build/
 packages/middleware/python/build/
+
+# graphify local build files
+graphify-out/cache/
+graphify-out/.graphify_root
